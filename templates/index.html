@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LeakHunter</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="app">
+    <!-- ============ SIDEBAR ============ -->
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="30" height="30">
+            <defs>
+              <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="var(--accent)"/>
+                <stop offset="1" stop-color="var(--accent2)"/>
+              </linearGradient>
+            </defs>
+            <circle cx="13" cy="13" r="8.5" fill="none" stroke="url(#g)" stroke-width="2.6"/>
+            <line x1="19.5" y1="19.5" x2="28" y2="28" stroke="url(#g)" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="13" cy="13" r="2.4" fill="var(--accent2)"/>
+          </svg>
+        </span>
+        <div class="brand-txt">
+          <div class="name">Leak<span>Hunter</span></div>
+          <div class="ver">js recon &amp; secret scanner</div>
+        </div>
+      </div>
+
+      <nav class="modes">
+        <p class="nav-label">Analyze</p>
+        <button class="tab active" data-tab="single"><span class="dot"></span>Single URL</button>
+        <button class="tab" data-tab="multiple"><span class="dot"></span>Multiple URLs</button>
+        <button class="tab" data-tab="upload"><span class="dot"></span>Upload File</button>
+        <button class="tab" data-tab="code"><span class="dot"></span>Paste Code</button>
+        <p class="nav-label">Recon</p>
+        <button class="tab" data-tab="recon"><span class="dot"></span>Domain Recon</button>
+      </nav>
+
+      <div class="side-foot">
+        {% if binaries %}
+          <span class="status-pill ok">● {{ binaries|join(' · ') }}</span>
+        {% else %}
+          <span class="status-pill warn">● native fallback</span>
+        {% endif %}
+        <p class="disclaimer">Authorized testing &amp; education only.</p>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main class="main">
+      <header class="topbar">
+        <h1 id="mode-title">Single URL</h1>
+        <p class="lead">Hunt for leaked secrets, endpoints &amp; XSS sinks in JavaScript.</p>
+      </header>
+
+      <div class="workbench">
+        <section class="panel" id="panel-single">
+          <label>JavaScript file URL — or a page/site URL</label>
+          <input id="single-url" type="text" placeholder="https://example.com/  (page is expanded to its JS)">
+          <div class="row">
+            <div class="chk">
+              <label><input id="single-crawl" type="checkbox"> crawl site for JS <span class="badge-active">active</span></label>
+            </div>
+            <div>
+              <label>Crawl pages</label>
+              <input id="single-crawlpages" type="number" value="20" min="1" max="{{ max_crawl_pages }}">
+            </div>
+            <div>
+              <label>Crawl depth</label>
+              <input id="single-crawldepth" type="number" value="2" min="1" max="3">
+            </div>
+          </div>
+          <p class="hint">A page URL is expanded to the JS it references. Enable <b>crawl site</b>
+             to follow in-scope links across pages and gather JS site-wide (active — authorized targets only).</p>
+          <button class="go" onclick="analyzeSingle()">Hunt</button>
+        </section>
+
+        <section class="panel hidden" id="panel-multiple">
+          <label>JS URLs — one per line</label>
+          <textarea id="multi-urls" rows="7" placeholder="https://example.com/app.js&#10;https://cdn.example.com/vendor.js"></textarea>
+          <button class="go" onclick="analyzeMultiple()">Hunt All</button>
+        </section>
+
+        <section class="panel hidden" id="panel-upload">
+          <label>Upload a .txt of URLs or a .js file</label>
+          <input id="file-input" type="file" accept=".txt,.js,.mjs,.cjs">
+          <button class="go" onclick="analyzeFile()">Hunt File</button>
+        </section>
+
+        <section class="panel hidden" id="panel-code">
+          <label>Paste JavaScript</label>
+          <textarea id="code-input" rows="10" placeholder="// paste JS here"></textarea>
+          <button class="go" onclick="analyzeCode()">Hunt Code</button>
+        </section>
+
+        <section class="panel hidden" id="panel-recon">
+          <label>Target domains — one per line</label>
+          <textarea id="recon-domains" rows="5" placeholder="example.com&#10;test.example.org"></textarea>
+          <div class="row">
+            <div>
+              <label>Collection mode</label>
+              <select id="recon-mode">
+                <option value="auto">auto — binaries, else native</option>
+                <option value="binaries">binaries only (waybackurls/gau)</option>
+                <option value="native">native only (CDX / CommonCrawl / OTX)</option>
+              </select>
+            </div>
+            <div>
+              <label>Max JS files</label>
+              <input id="recon-maxjs" type="number" value="150" min="1" max="{{ max_js }}">
+            </div>
+            <div>
+              <label>Crawl pages (per domain)</label>
+              <input id="recon-crawlpages" type="number" value="40" min="1" max="{{ max_crawl_pages }}">
+            </div>
+          </div>
+          <div class="row">
+            <div class="chk">
+              <label><input id="recon-subs" type="checkbox" checked> include subdomains</label>
+            </div>
+            <div class="chk">
+              <label><input id="recon-crawl" type="checkbox"> live crawl <span class="badge-active">active</span></label>
+            </div>
+            <div class="chk">
+              <label><input id="recon-infoscan" type="checkbox" checked> info-disclosure scan <span class="badge-active">active</span></label>
+            </div>
+          </div>
+          <p class="hint">Passive sources (wayback/gau/CDX) are safe to run broadly.
+             <b>Live crawl</b> sends requests directly to the target — only enable it on assets you're authorized to test.
+             UI limits: {{ max_domains }} domains, {{ max_js }} JS files, {{ max_crawl_pages }} crawl pages/domain.
+             For big scans use the CLI — <code>python cli.py -l targets.txt --crawl</code>.</p>
+          <button class="go" onclick="runRecon()">Collect &amp; Hunt</button>
+        </section>
+      </div>
+
+      <section id="history" class="history hidden">
+        <div class="history-head">
+          <h3>Scans <span id="history-count" class="hcount"></span></h3>
+          <button class="hbtn danger" onclick="clearHistory()">Clear all</button>
+        </div>
+        <div id="history-list" class="scan-tabs"></div>
+      </section>
+
+      <div id="status" class="status hidden"></div>
+      <section id="dashboard" class="dashboard hidden"></section>
+      <section id="filters" class="filters hidden"></section>
+      <section id="results" class="results"></section>
+      <section id="detail" class="detail hidden"></section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

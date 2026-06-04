@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+.DS_Store
+.env
+*.log
+
+# Python virtual environments (machine-specific; never commit)
+venv/
+.venv/
+env/
+
+# Scan output / reports — may contain REAL secrets & endpoints from targets. Do not publish.
+leakhunter-output/
+output/
+report-*.json
+report-*.html
+jsurls-*.txt
+
+# Node / tooling
+node_modules/
